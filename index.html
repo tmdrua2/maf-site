@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Melt-Align-Freeze · PM 공정 순서</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- three.js 0.160.0 (vendor/ 에 포함, 인터넷 없이 동작). OrbitControls가 'three'를 찾도록 import map 지정 -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.min.js",
+      "three/addons/": "./vendor/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Melt-Align-Freeze · PM 공정 순서</span>
+  </header>
+
+  <main class="deck" id="pm">
+    <div class="view3d">
+      <div class="stage" aria-label="3D 장비 보기">
+        <canvas id="scene"></canvas>
+        <div class="stage-label" id="stageLabel">MAF 장비</div>
+        <div class="stage-note">간격(Gap)은 보기 쉽게 과장해서 그림<span id="exagNote" hidden></span> · 드래그로 회전</div>
+        <div class="stage-fallback" id="stageFallback" hidden>3D를 불러오지 못했습니다 (vendor 폴더 확인)</div>
+      </div>
+    </div>
+
+    <section class="info">
+      <ol class="steps">
+          <li class="step" data-step="1"><span class="num">①</span><h2>측정</h2><p>진공 상태에서 핀 3개를 돌출하고, 히터를 천천히 올려 핀마다 닿은 높이 z를 기록합니다.</p></li>
+          <li class="step" data-step="2"><span class="num">②</span><h2>판단</h2><p>1° 안이면 끝(바로 ⑥). 크면 볼트로 1차 조정합니다.</p>
+                <div class="branch" id="branch">
+                  <div class="br-q">측정 기울기 <b id="brTilt">1.40°</b> ≤ 1° ?</div>
+                  <div class="br-row br-yes"><span>예</span> → 끝, 바로 <a href="#" data-goto="6">⑥ 재측정·복귀</a></div>
+                  <div class="br-row br-no"><span>아니오</span> → 볼트 조정 <b>1.40° → 0.40°</b> <span class="badge assume">가정</span> → ③</div>
+                  <div class="br-toggle">예시 기울기 <button type="button" data-tilt="1.4" class="on">1.40°</button><button type="button" data-tilt="0.6">0.60°</button> <span class="badge assume">가정</span></div>
+                </div></li>
+          <li class="step" data-step="3"><span class="num">③</span><h2>첫 접촉</h2><p>볼트 조정 후 남은 0.40°<span class="badge assume">가정</span>. 굳은 채 기운 상태라 첫 핀 1개만 닿습니다(LED 1개).</p></li>
+          <li class="step" data-step="4"><span class="num">④</span><h2>녹임 · 정렬</h2><p>H1·H2 히터 ON → 녹으면 계속 올림. 핀 3개가 모두 닿고 하중이 고르면 평행.</p></li>
+          <li class="step" data-step="5"><span class="num">⑤</span><h2>굳힘</h2><p>핀에 닿은 채 바닥을 냉각합니다. 아래(T1)부터 위(T2)로 굳습니다.</p></li>
+          <li class="step" data-step="6"><span class="num">⑥</span><h2>재측정 · 복귀</h2><p>식힌 뒤 기울기를 다시 재고, 핀을 수납(0 N)한 뒤 공정으로 돌아갑니다.</p></li>
+      </ol>
+
+      <div class="hud" id="hud">
+        <dl>
+          <div><dt>기울기</dt><dd id="hudTilt">—</dd></div>
+          <div><dt>히터 끝 높이 차 <small>330·tanθ</small></dt><dd id="hudGap">—</dd></div>
+          <div><dt>합금</dt><dd id="hudAlloy">—</dd></div>
+        </dl>
+        <div class="loads" id="hudLoads">
+          <div class="load"><span>핀1</span><i class="led"></i><b><u></u></b><em>0.0 N</em><s></s></div>
+          <div class="load"><span>핀2</span><i class="led"></i><b><u></u></b><em>0.0 N</em><s></s></div>
+          <div class="load"><span>핀3</span><i class="led"></i><b><u></u></b><em>0.0 N</em><s></s></div>
+        </div>
+        <div class="hud-spring" id="hudSpring" hidden></div>
+        <div class="hud-dF">하중 차이 <b id="hudDF">—</b></div>
+        <p class="hud-msg" id="hudMsg"></p>
+      </div>
+
+      <div class="interlock">
+          <div class="il" id="ilAlign"><h4>정렬 허가</h4><ul><li data-il="t1m">T1 ≥ 녹는점</li><li data-il="t2m">T2 ≥ 녹는점</li><li data-il="load3">핀 3개 하중 &gt; 0</li></ul></div>
+          <div class="il" id="ilStart"><h4>공정 시작</h4><ul><li data-il="t1l">T1 ≤ <span class="il-lim">42</span> °C</li><li data-il="t2l">T2 ≤ <span class="il-lim">42</span> °C</li><li data-il="ret">핀 수납 확인</li></ul><small>상한 = 녹는점 − 20 °C <span class="badge assume">가정</span></small></div>
+          <div class="il"><h4>공정 중</h4><ul><li>온도 상한 초과</li><li>기울기 변화</li></ul><small>→ 경보 · 정지</small></div>
+          <div class="il"><h4>고장 대비</h4><ul><li>온도 퓨즈</li><li>스토퍼 링</li></ul></div>
+        </div>
+      <p class="foot">“가정” 표시 값은 확인이 필요합니다. 3D의 간격과 기울기는 보기 쉽게 과장했습니다.</p>
+    </section>
+
+    <nav class="deck-nav" aria-label="단계 이동">
+      <button type="button" class="nav-btn" id="prevBtn" aria-label="이전 단계">←</button>
+      <ol class="progress">
+        <li><button type="button" data-go="1"><b>①</b> 측정</button></li>
+        <li><button type="button" data-go="2"><b>②</b> 판단</button></li>
+        <li><button type="button" data-go="3"><b>③</b> 첫 접촉</button></li>
+        <li><button type="button" data-go="4"><b>④</b> 녹임 · 정렬</button></li>
+        <li><button type="button" data-go="5"><b>⑤</b> 굳힘</button></li>
+        <li><button type="button" data-go="6"><b>⑥</b> 재측정 · 복귀</button></li>
+      </ol>
+      <button type="button" class="nav-btn" id="nextBtn" aria-label="다음 단계">→</button>
+    </nav>
+  </main>
+
+  <!-- 일반 스크립트(모듈 아님): 파일을 더블클릭해서 열어도 동작하도록 -->
+  <script src="main.js"></script>
+</body>
+</html>
